@@ -29,7 +29,19 @@ One card represents **one appliance/profile**. Global house rankings and self-su
 
 The card targets the entity contract of Energy Profiler 3.0.0. Configure the integration and enable the sensors you want to display first.
 
-### HACS
+### Marketplace (Home Assistant 2026.11 or newer)
+
+[![Open in the Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=nicola-spreafico&repository=home-assistant-energy-profiler-ui-card&category=plugin)
+
+The Marketplace is built into Home Assistant and replaces HACS. Use the button above, or:
+
+1. Open **Settings > Marketplace** and select **Add from link**.
+2. Enter `nicola-spreafico/home-assistant-energy-profiler-ui-card` and select **Add**. Connect your GitHub account if the Marketplace asks for it.
+3. Open **Energy Profiler Card** in the list and select **Install**.
+4. Reload the browser. If you manage dashboard resources in YAML, add the resource shown in the install dialog.
+5. Add **Energy Profiler** from the dashboard card picker.
+
+### HACS (Home Assistant 2026.10 or older)
 
 1. In HACS, add this repository as a **custom repository**, category **Dashboard**:
    `https://github.com/nicola-spreafico/home-assistant-energy-profiler-ui-card`.
@@ -38,7 +50,7 @@ The card targets the entity contract of Energy Profiler 3.0.0. Configure the int
    `/hacsfiles/home-assistant-energy-profiler-ui-card/home-assistant-energy-profiler-ui-card.js`, type **JavaScript module**.
 4. Add **Energy Profiler** from the dashboard card picker.
 
-This is a custom repository, not a claim of inclusion in HACS's default catalog. Installation requires this repository and its bundle to have been pushed to GitHub.
+This is a custom repository, not a claim of inclusion in the default catalog. Installation requires this repository and its bundle to have been pushed to GitHub.
 
 ### Manual
 
@@ -48,7 +60,7 @@ Copy `dist/home-assistant-energy-profiler-ui-card.js` (or the same file from a r
 /local/energy-profiler-card/home-assistant-energy-profiler-ui-card.js
 ```
 
-After an update, reload the browser; change a resource URL query string if you need to invalidate its cache. Do not register both manual and HACS copies.
+After an update, reload the browser; change a resource URL query string if you need to invalidate its cache. Do not register both a manual copy and a Marketplace or HACS copy.
 
 ## Configuration
 
@@ -152,7 +164,7 @@ npm run dev
 
 Open `http://127.0.0.1:4173` for the standalone demo. It contains **fictional data**, needs no Home Assistant connection, and includes full and minimal profiles, theme/language controls and unavailable-state simulation. For an existing Chromium installation, set `CHROMIUM_PATH` when running browser tests.
 
-`npm run check` runs unit tests, builds the bundle and runs desktop/mobile browser tests. `dist/` is committed for HACS distribution; run `npm run build` after changing sources. No npm dependencies or remote scripts are required at runtime.
+`npm run check` runs unit tests, builds the bundle and runs desktop/mobile browser tests. `dist/` is committed for Marketplace and HACS distribution; run `npm run build` after changing sources. No npm dependencies or remote scripts are required at runtime.
 
 ## Repository
 
