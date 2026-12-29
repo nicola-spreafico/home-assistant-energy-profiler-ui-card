@@ -28,7 +28,7 @@ One card represents **one appliance/profile**. Global house rankings and self-su
 
 ## Installation
 
-The card targets the entity contract of Energy Profiler 3.0.0. Configure the integration and enable the sensors you want to display first.
+The card targets the entity contract of Energy Profiler 3.1.0. The cycle history needs that version; everything else also works with 3.0.0. Configure the integration and enable the sensors you want to display first.
 
 ### Marketplace (Home Assistant 2026.11 or newer)
 
