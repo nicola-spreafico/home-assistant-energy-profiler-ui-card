@@ -4,7 +4,7 @@ import { styles } from "./styles.js";
 import "./editor.js";
 import { renderDetail } from "./detail-view.js";
 import { detailStyles } from "./detail-styles.js";
-import { fetchDailyHistory } from "./detail-model.js";
+import { fetchDailyHistory, fetchCycleHistory, CYCLE_PAGE } from "./detail-model.js";
 
 const registryRequests = new WeakMap();
 function registryFor(hass) {
@@ -89,6 +89,17 @@ export class EnergyProfilerCard extends HTMLElement {
         this._renderPanels();
         return;
       }
+      if (event.target.closest("[data-refresh-cycles]")) {
+        this._ensureCycles(true);
+        this._renderPanels();
+        return;
+      }
+      if (event.target.closest("[data-more-cycles]")) {
+        this._cyclesCount += CYCLE_PAGE;
+        this._ensureCycles(true);
+        this._renderPanels();
+        return;
+      }
       const row = event.target.closest("button[data-entity]");
       if (!row) return;
       const entityId = row.dataset.entity;
@@ -105,6 +116,8 @@ export class EnergyProfilerCard extends HTMLElement {
     this._historyTicket = (this._historyTicket || 0) + 1;
     this._historyKey = undefined;
     this._history = undefined;
+    this._resetCycles();
+    this._cycles = undefined;
     this._requestedPeriod = this._config.period;
     this._render();
   }
@@ -122,6 +135,7 @@ export class EnergyProfilerCard extends HTMLElement {
     this._registryOwner = undefined;
     this._historyTicket = (this._historyTicket || 0) + 1;
     this._historyKey = undefined;
+    this._resetCycles();
     this._generation = (this._generation || 0) + 1;
   }
 
@@ -253,8 +267,51 @@ export class EnergyProfilerCard extends HTMLElement {
     });
   }
 
+  _resetCycles() {
+    clearTimeout(this._cyclesTimer);
+    this._cyclesTicket = (this._cyclesTicket || 0) + 1;
+    this._cyclesOwner = undefined;
+    this._cyclesCount = CYCLE_PAGE;
+  }
+
+  _ensureCycles(refresh = false) {
+    if (!this._hass.callWS) {
+      this._cycles = { status: "error", cycles: [], total: 0 };
+      return;
+    }
+    const owner = this._hass.connection || this._hass;
+    const stop = this._entity("cycle_completed_stop").state?.state;
+    const known = stop && !["unknown", "unavailable"].includes(stop) ? stop : this._cyclesStop;
+    const first = this._cyclesOwner !== owner;
+    const closed = !first && known !== this._cyclesStop;
+    this._cyclesStop = known;
+    if (closed && !refresh) {
+      // A cycle has just ended: its statistics reach the database a moment later.
+      clearTimeout(this._cyclesTimer);
+      this._cyclesTimer = setTimeout(() => {
+        if (!this.isConnected) return;
+        this._ensureCycles(true);
+        if (this._dialog.open) this._renderPanels();
+      }, 5000);
+      return;
+    }
+    if (!first && !refresh) return;
+    this._cyclesOwner = owner;
+    const ticket = this._cyclesTicket = (this._cyclesTicket || 0) + 1;
+    // Keep the cycles already on screen while more are being read.
+    this._cycles = { cycles: [], total: 0, ...this._cycles, status: "loading" };
+    const done = result => {
+      if (ticket !== this._cyclesTicket || !this.isConnected) return;
+      this._cycles = { ...this._cycles, ...result };
+      if (this._dialog.open) this._renderPanels();
+    };
+    fetchCycleHistory(this._hass, this._config.prefix, this._cyclesCount)
+      .then(result => done({ status: "ready", ...result }), () => done({ status: "error" }));
+  }
+
   _renderPanels() {
     if (!this._index) return;
+    if (!this._search && this._detailTab === "cycles") this._ensureCycles();
     if (!this._search && ["summary", "energy"].includes(this._detailTab)) this._ensureHistory();
     renderDetail(this);
   }

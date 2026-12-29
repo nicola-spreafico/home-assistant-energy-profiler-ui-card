@@ -18,6 +18,7 @@ A Home Assistant dashboard card for [Energy Profiler](https://github.com/nicola-
 - Topic navigation: Overview, Energy, Cycles, Plan a cycle, Standby, Performance and Measurements.
 - Daily consumption history from Lean long-term statistics, source donut, cost bars, running/standby breakdown and cycle progress against the average.
 - Side-by-side live / last-completed / average cycle measurements, with readable durations.
+- Cycle history from the long-term statistics written by the integration: one row per cycle, compared with the average. Cycles that end within the same hour share a row, with their average, lowest and highest values.
 - Period selector and a separate semantic measurement reference/search.
 - Optional technical measurement reference; missing sensor families are hidden.
 - English and Italian, automatic Home Assistant language selection, light/dark themes and mobile layout.

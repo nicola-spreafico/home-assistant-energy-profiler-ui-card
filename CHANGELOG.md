@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add the cycle history to the Cycles topic: every saved cycle, newest first, compared with the average, with sources, savings and grid cost on tap. It needs an Energy Profiler version that stores completed cycles as long-term statistics.
+
 - Compact the dashboard summary: prioritize power and consumption, move cost/cycle energy to a secondary line, and reduce spacing, source legends and battery coverage rows.
 
 - Redesign the detail dialog as a visual profile with seven topic views instead of a long sensor inventory.

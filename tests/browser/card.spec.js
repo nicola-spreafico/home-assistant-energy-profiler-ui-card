@@ -202,3 +202,21 @@ test("topic keyboard navigation and dark Italian presentation", async ({page},te
   await expect(card.locator(".detail-content")).toContainText("Andamento dei consumi");
   await page.screenshot({path:testInfo.outputPath("dark-italian-energy.png")});
 });
+test("cycle history lists saved cycles, opens one and loads older ones", async ({page},testInfo) => {
+  await page.locator("#language").click();
+  const card=page.locator("#full");
+  await card.locator(".launch").click();
+  await card.locator('.detail-nav [data-tab="cycles"]').click();
+  await expect(card.locator(".cycle-row")).toHaveCount(10);
+  await card.locator(".cycle-row").nth(2).locator("summary").click();
+  await expect(card.locator(".cycle-row").nth(2)).toContainText("più cicli");
+  await expect(card.locator(".cycle-row").nth(2).locator(".cycle-more")).toBeVisible();
+  await card.locator(".cycle-list").scrollIntoViewIfNeeded();
+  await page.screenshot({path:testInfo.outputPath("cycle-history.png")});
+  await card.locator("[data-more-cycles]").click();
+  await expect(card.locator(".cycle-row")).toHaveCount(20);
+  await expect(card.locator(".cycle-row").nth(2)).toHaveAttribute("open","");
+  await card.locator("[data-more-cycles]").click();
+  await expect(card.locator(".cycle-row")).toHaveCount(23);
+  await expect(card.locator("[data-more-cycles]")).toHaveCount(0);
+});

@@ -73,6 +73,16 @@ export function fixture({ minimal = false, unavailable = false, renamed = false 
       if (message.type === "config/entity_registry/list") return registry;
       if (message.type === "recorder/statistics_during_period") {
         const now = Date.now();
+        if (message.period === "hour") {
+          // 23 cycles, one of which stands for several that ended in the same hour.
+          const hour = 3600000, last = Math.floor(now / hour) * hour - 5 * hour;
+          const base = { duration: 5400, energy: 1.28, cost: .38, from_self_percentage: 80, energy_from_self: 1.02, energy_from_solar: .8, energy_from_battery: .22, energy_from_grid: .26, energy_from_grid_savings: .3, energy_from_grid_cost: .08 };
+          const from = Date.parse(message.start_time), to = message.end_time ? Date.parse(message.end_time) : Infinity;
+          return Object.fromEntries(message.statistic_ids.map(id => [id, Array.from({ length: 23 }, (_, i) => {
+            const mean = base[id.split("_cycle_")[1]] * (1 + Math.sin(i * 1.9) * .2), several = i === 2;
+            return { start: last - i * 31 * hour, end: last - i * 31 * hour + hour, mean, min: several ? mean * .8 : mean, max: several ? mean * 1.2 : mean };
+          }).filter(row => row.start >= from && row.start < to).reverse()]));
+        }
         return Object.fromEntries(message.statistic_ids.map(id => [id, Array.from({ length: 14 }, (_, i) => ({
           start: now - (14 - i) * 86400000, end: now - (13 - i) * 86400000,
           state: Math.round((.4 + Math.abs(Math.sin(i * 1.7)) * 2.2) * 100) / 100,

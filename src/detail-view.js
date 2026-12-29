@@ -1,7 +1,7 @@
 
 import { PERIODS, sourceShares, validShares, numeric, currentPower, escapeHtml as esc } from "./model.js";
 import { metricLabel } from "./localize.js";
-import { describeMetric, modeBreakdown, cycleProgress, durationLabel } from "./detail-model.js";
+import { describeMetric, modeBreakdown, cycleProgress, cycleDeviation, durationLabel } from "./detail-model.js";
 import { detailText } from "./detail-localize.js";
 
 const ICONS = {
@@ -124,6 +124,36 @@ export function renderDetail(card) {
     </div>`;
   }
 
+  function cycleHistory() {
+    const h = card._cycles || { status: "loading", cycles: [], total: 0 };
+    const mean = numeric(e("cycles_energy_mean").state);
+    const top = Math.max(mean || 0, ...h.cycles.map(cycle => cycle.energy?.mean || 0));
+    const zone = card._hass.config?.time_zone || "UTC", thisYear = new Date().getFullYear();
+    const day = stamp => new Intl.DateTimeFormat(card._lang, { weekday: "short", day: "numeric", month: "short", ...(new Date(stamp).getFullYear() !== thisYear ? { year: "numeric" } : {}), timeZone: zone }).format(stamp);
+    const hour = stamp => new Intl.DateTimeFormat(card._lang, { hour: "2-digit", minute: "2-digit", timeZone: zone }).format(stamp);
+    const show = (number, unit) => !Number.isFinite(number) ? "—" : unit === "s" ? durationLabel(number, card._lang) : card._value({ state: String(number), attributes: { unit_of_measurement: unit } });
+    const cell = (cls, label, text) => `<span class="cycle-cell ${cls}"><small>${esc(t(label))}</small>${esc(text)}</span>`;
+    const fact = (label, text) => `<div class="detail-kpi"><small>${esc(t(label))}</small><strong>${esc(text)}</strong></div>`;
+    const range = (point, unit) => show(point.min, unit) + " – " + show(point.max, unit);
+    const row = cycle => {
+      const energy = cycle.energy?.mean, deviation = cycleDeviation(energy, mean);
+      const parts = (cycle.solar || cycle.battery ? ["solar", "battery", "grid"] : ["self", "grid"]).filter(channel => cycle[channel]).map(channel => ({ channel, value: cycle[channel].mean }));
+      const difference = deviation === null ? "" : deviation === 0 ? t("asAverage") : (deviation > 0 ? "+" : "−") + Math.abs(deviation) + "%";
+      return `<details class="cycle-row" data-disclosure="cycle-${cycle.timestamp}"><summary>
+        <span class="cycle-date">${esc(day(cycle.timestamp))}${cycle.several ? `<em>${esc(t("severalCycles"))}</em>` : ""}</span>
+        ${cell("", "consumption", show(energy, "kWh"))}${cell("", "duration", show(cycle.duration.mean, "s"))}${cell("", "cost", show(cycle.cost?.mean, "€"))}${cell("", "selfShare", show(cycle.selfShare?.mean, "%"))}
+        <span class="cycle-versus"><span class="cycle-bar" aria-hidden="true"><i class="${deviation > 0 ? "above" : ""}" style="width:${top > 0 && Number.isFinite(energy) ? Math.max(0, energy / top * 100) : 0}%"></i>${mean > 0 ? `<b style="left:${mean / top * 100}%"></b>` : ""}</span><small>${esc(difference)}</small></span>
+      </summary><div class="cycle-more">${parts.length ? horizontal(parts) : ""}<div class="kpi-grid">
+        ${cycle.savings ? fact("savings", show(cycle.savings.mean, "€")) : ""}${cycle.gridCost ? fact("gridCost", show(cycle.gridCost.mean, "€")) : ""}${fact("finishedBetween", hour(cycle.timestamp) + " – " + hour(cycle.timestamp + 3600000))}
+        ${cycle.several ? (cycle.energy ? fact("energyRange", range(cycle.energy, "kWh")) : "") + fact("durationRange", range(cycle.duration, "s")) : ""}</div>
+        ${cycle.several ? `<p class="fine-print">${esc(t("severalNote"))}</p>` : ""}</div></details>`;
+    };
+    const missing = h.total - h.cycles.length;
+    const content = h.cycles.length ? `<div class="cycle-list">${h.cycles.map(row).join("")}</div>${h.status === "error" ? info("cyclesUnavailable") : ""}`
+      : info(h.status === "error" ? "cyclesUnavailable" : h.status === "loading" ? "loading" : "cyclesEmpty");
+    return panel("cycleHistory", mean > 0 ? "cycleHistoryNote" : "", content + `<div class="chart-foot"><span>${h.cycles.length ? esc(h.cycles.length + " / " + h.total) : ""}</span><span class="cycle-actions">${missing > 0 ? `<button type="button" class="text-action" data-more-cycles>${esc(t(h.status === "loading" ? "loading" : "moreCycles"))}</button>` : ""}<button type="button" class="text-action" data-refresh-cycles>${esc(t("refresh"))}</button></span></div>`);
+  }
+
   function cycleComparison() {
     const rows = [
       ["consumption", "cycle_live_energy", "cycle_completed_energy", "cycles_energy_mean"],
@@ -194,6 +224,7 @@ export function renderDetail(card) {
   else if (card._detailTab === "cycles") content = cycleLive() + `<div class="kpi-grid cycle-average">${kpi("cycles_energy_mean", t("typicalEnergy"))}${kpi("cycles_duration_mean", t("typicalDuration"))}${kpi("cycles_cost_mean", t("typicalCost"))}${kpi("cycles_count_lifetime", t("validCycles"))}</div>` +
     (numeric(e("cycles_energy_mean").state) === null ? info("noCycleData") : "") +
     panel("cycleComparison", "comparisonNote", cycleComparison()) +
+    cycleHistory() +
     panel("cycleBoundaries", "", `<div class="kpi-grid">${kpi("cycle_completed_start", t("started"))}${kpi("cycle_completed_stop", t("finished"))}${kpi(suffix("cycles_count"), t("periodCycles"))}${kpi(suffix("cycles_duration"), t("duration"))}</div>`) +
     (exists("cycle_validation_status") ? `<div class="validation"><span>${esc(t("lastAttempt"))}</span><strong>${esc(t(e("cycle_validation_status").state.state))}</strong></div>` : "");
   else if (card._detailTab === "plan") content = panel("readinessTitle", "", plan());
@@ -207,11 +238,12 @@ export function renderDetail(card) {
   const active = card.shadowRoot.activeElement;
   const focusedTab = active?.dataset?.tab;
   const focusedEntity = active?.dataset?.entity;
-  const focusedRefresh = active?.hasAttribute?.("data-refresh-history");
+  const focusedButton = ["data-refresh-history", "data-refresh-cycles", "data-more-cycles"].find(name => active?.hasAttribute?.(name));
+  const focusedRow = active?.matches?.("summary") ? active.parentElement.dataset.disclosure : undefined;
   card._replace(host, html);
   for (const node of host.querySelectorAll("details[data-disclosure]")) if (disclosures.includes(node.dataset.disclosure)) node.open = true;
   if (active && !active.isConnected) {
-    const replacement = focusedRefresh ? host.querySelector("[data-refresh-history]") : [...host.querySelectorAll(focusedTab ? "[data-tab]" : "[data-entity]")].find(node => focusedTab ? node.dataset.tab === focusedTab : node.dataset.entity === focusedEntity);
+    const replacement = focusedButton ? host.querySelector("[" + focusedButton + "]") : focusedRow ? host.querySelector(`[data-disclosure="${focusedRow}"] > summary`) : [...host.querySelectorAll(focusedTab ? "[data-tab]" : "[data-entity]")].find(node => focusedTab ? node.dataset.tab === focusedTab : node.dataset.entity === focusedEntity);
     replacement?.focus({ preventScroll: true });
   }
 }

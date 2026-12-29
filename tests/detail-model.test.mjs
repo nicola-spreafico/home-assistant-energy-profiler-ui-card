@@ -1,7 +1,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { describeMetric, modeBreakdown, cycleProgress, durationLabel, normalizeDailySeries, historyRequest, fetchDailyHistory } from "../src/detail-model.js";
+import { describeMetric, modeBreakdown, cycleProgress, durationLabel, normalizeDailySeries, historyRequest, fetchDailyHistory, fetchCycleHistory, cycleDeviation } from "../src/detail-model.js";
 const state = value => ({ state: String(value) });
 test("measurement model separates accounting context, meaning and period", () => {
   assert.deepEqual(describeMetric("standby_energy_from_grid_cost_monthly"), { key: "standby_energy_from_grid_cost_monthly", context: "standby", category: "money", period: "monthly", projection: false });
@@ -48,4 +48,27 @@ test("failed history reads can be retried without poisoning the shared cache", a
   await assert.rejects(fetchDailyHistory(hass,"sensor.test"));
   assert.deepEqual(await fetchDailyHistory(hass,"sensor.test"),[]);
   assert.equal(calls,2);
+});
+
+test("cycle history reads a light index first, then only the cycles on screen", async () => {
+  const hour=3600000,t0=Date.parse("2026-12-01T10:00:00Z"),starts=[0,1,2,3].map(i=>t0+i*24*hour),requests=[];
+  const hass={callWS:async message=>{requests.push(message);
+    return Object.fromEntries(message.statistic_ids.map(id=>[id,id.endsWith("_battery")?[]:starts.filter(s=>s>=Date.parse(message.start_time)).map((start,i)=>({start,mean:10+i,min:start===starts[3]?5:10+i,max:10+i}))]));}};
+  const {total,cycles}=await fetchCycleHistory(hass,"oven",2);
+  assert.equal(total,4);
+  assert.deepEqual(cycles.map(c=>c.timestamp),[starts[3],starts[2]]);
+  assert.deepEqual(requests[0].statistic_ids,["energy_profiler:oven_cycle_duration"]);
+  assert.equal(Date.parse(requests[1].start_time),starts[2]);
+  assert.equal(Date.parse(requests[1].end_time),starts[3]+hour);
+  assert.equal(cycles[0].battery,null);
+  assert.equal(cycles[0].several,true);assert.equal(cycles[1].several,false);
+});
+test("cycle history without saved cycles makes no second request", async () => {
+  let calls=0;
+  assert.deepEqual(await fetchCycleHistory({callWS:async()=>{calls++;return {};}},"oven"),{total:0,cycles:[]});
+  assert.equal(calls,1);
+});
+test("cycle deviation needs a usable average", () => {
+  assert.equal(cycleDeviation(1.5,1),50);assert.equal(cycleDeviation(.8,1),-20);
+  assert.equal(cycleDeviation(1,0),null);assert.equal(cycleDeviation(undefined,1),null);
 });
